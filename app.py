@@ -29,11 +29,11 @@ def _(mo):
 @app.cell(hide_code=True)
 def _(mo):
     mo.md(r"""
-    # Investment Club Analyzer
+    # 📊 Investment Club Analyzer
 
-    Explore investment portfolios, trading activity, and market prices in one place.
+    Explore your portfolio, track trading activity, understand costs, and discover market insights — all in one place.
 
-    Select a portfolio to understand its investments, compare trading costs, and explore real cryptocurrency prices.
+    *An interactive investment analytics dashboard powered by SQL, real market data, and AI.*
     """)
     return
 
@@ -41,34 +41,11 @@ def _(mo):
 @app.cell(hide_code=True)
 def _(mo):
     mo.md(r"""
-    ## 🪙 Cryptocurrency Market Prices
+    ## 01 · Portfolio Overview
 
-    Explore real Bitcoin and Ethereum price snapshots from CoinGecko.
+    **Your portfolio at a glance.**
 
-    *Prices reflect the last data download and are not updated in real time.*
-    """)
-    return
-
-
-@app.cell
-def _(ask):
-    ask("""
-        SELECT
-            asset_name,
-            price_usd,
-            fetched_at
-        FROM market_prices
-        ORDER BY asset_name
-    """)
-    return
-
-
-@app.cell(hide_code=True)
-def _(mo):
-    mo.md(r"""
-    ## Portfolio Overview
-
-    Select a portfolio to explore its investment activity, trading volume, and fees.
+    Select a portfolio below to explore its trading activity and key financial metrics.
     """)
     return
 
@@ -101,38 +78,7 @@ def _(mo, portfolios):
     )
 
     portfolio_selector
-    return (portfolio_selector,)
-
-
-@app.cell(hide_code=True)
-def _(mo):
-    mo.md(r"""
-    ### Trading History
-
-    Explore the purchases and sales made by the selected portfolio.
-    """)
-    return
-
-
-@app.cell
-def _(ask, portfolio_selector):
-    selected_trades = ask("""
-        SELECT
-            a.asset_name,
-            t.trade_date,
-            t.trade_type,
-            t.quantity,
-            t.price_per_unit,
-            t.fee
-        FROM trades t
-        JOIN assets a
-            ON t.asset_id = a.asset_id
-        WHERE t.portfolio_id = ?
-        ORDER BY t.trade_date DESC
-    """, [portfolio_selector.value])
-
-    selected_trades
-    return
+    return portfolio_options, portfolio_selector
 
 
 @app.cell(hide_code=True)
@@ -168,25 +114,68 @@ def _(ask, portfolio_selector):
 
 @app.cell
 def _(mo, portfolio_metrics):
+
     metrics = portfolio_metrics.row(0, named=True)
+
+    def metric_card(label, value):
+        return mo.Html(f"""
+            <div style="
+                background: #102B46;
+                border: 1px solid #244766;
+                border-radius: 16px;
+                padding: 24px;
+                min-height: 110px;
+                box-shadow: 0 4px 12px rgba(0,0,0,0.08);
+                display: flex;
+                flex-direction: column;
+                justify-content: center;
+            ">
+                <div style="
+                    color: white;
+                    font-size: 27px;
+                    font-weight: 700;
+                    margin-bottom: 12px;
+                ">{value}</div>
+
+                <div style="
+                    color: #BCD0E3;
+                    font-size: 11px;
+                    font-weight: 600;
+                    letter-spacing: 1px;
+                ">{label}</div>
+            </div>
+        """)
 
     mo.hstack(
         [
-            mo.md(
-                f"### {metrics['total_trades']:,}\n"
-                "**Total Trades**"
+            metric_card(
+                "TOTAL TRADES",
+                f"{metrics['total_trades']:,}"
             ),
-            mo.md(
-                f"### ${metrics['trading_volume']:,.2f}\n"
-                "**Trading Volume**"
+            metric_card(
+                "TRADING VOLUME",
+                f"${metrics['trading_volume']:,.2f}"
             ),
-            mo.md(
-                f"### ${metrics['total_fees']:,.2f}\n"
-                "**Total Fees**"
+            metric_card(
+                "TOTAL FEES",
+                f"${metrics['total_fees']:,.2f}"
             ),
         ],
-        justify="space-around",
+        widths="equal",
+        gap=1.5,
     )
+    return
+
+
+@app.cell(hide_code=True)
+def _(mo):
+    mo.md(r"""
+    ## 02 · Trading Activity & Costs
+
+    **Understand where your trading money goes.**
+
+    Explore trading fees by asset type and review the purchases and sales made by your selected portfolio.
+    """)
     return
 
 
@@ -195,7 +184,7 @@ def _(mo):
     mo.md(r"""
     ### Trading Fees by Asset Type
 
-    Compare how much the selected portfolio has paid in trading fees for stocks, ETFs, and cryptocurrencies.
+    Compare trading fees across stocks, ETFs, and cryptocurrencies.
     """)
     return
 
@@ -215,7 +204,6 @@ def _(ask, portfolio_selector):
     """, [portfolio_selector.value])
 
     fees_by_type
-
     return (fees_by_type,)
 
 
@@ -227,12 +215,17 @@ def _(fees_by_type):
 
     fees_chart = (
         alt.Chart(alt.Data(values=chart_data))
-        .mark_bar(cornerRadiusEnd=5)
+        .mark_bar(
+            cornerRadiusTopLeft=6,
+            cornerRadiusTopRight=6,
+            size=65
+        )
         .encode(
             x=alt.X(
                 "asset_type:N",
                 title="Asset Type",
-                sort="-y"
+                sort=["stock", "ETF", "crypto"],
+                axis=alt.Axis(labelAngle=0)
             ),
             y=alt.Y(
                 "total_fees:Q",
@@ -240,21 +233,313 @@ def _(fees_by_type):
             ),
             color=alt.Color(
                 "asset_type:N",
-                title="Asset Type"
+                scale=alt.Scale(
+                    domain=["stock", "ETF", "crypto"],
+                    range=["#245B86", "#2A9D8F", "#E9A23B"]
+                ),
+                legend=None
             ),
             tooltip=[
                 alt.Tooltip("asset_type:N", title="Asset Type"),
-                alt.Tooltip("total_fees:Q", title="Total Fees", format="$.2f")
+                alt.Tooltip(
+                    "total_fees:Q",
+                    title="Total Fees",
+                    format="$.2f"
+                )
             ]
         )
         .properties(
-            title="Trading Fees by Asset Type",
+            width="container",
             height=300
         )
     )
 
     fees_chart
+    return
 
+
+@app.cell(hide_code=True)
+def _(mo):
+    mo.md(r"""
+    ### Transaction History
+
+    A detailed look at the selected portfolio's trades.
+    """)
+    return
+
+
+@app.cell
+def _(ask, mo, portfolio_selector):
+    selected_trades = ask("""
+        SELECT
+            a.asset_name AS "Asset",
+            t.trade_date AS "Date",
+            CASE
+                WHEN t.trade_type = 'buy' THEN 'Buy'
+                ELSE 'Sell'
+            END AS "Transaction",
+            t.quantity AS "Units",
+            ROUND(t.price_per_unit, 2) AS "Unit Price ($)",
+            ROUND(t.quantity * t.price_per_unit, 2) AS "Trade Value ($)",
+            ROUND(t.fee, 2) AS "Fee ($)"
+        FROM trades t
+        JOIN assets a
+            ON t.asset_id = a.asset_id
+        WHERE t.portfolio_id = ?
+        ORDER BY t.trade_date DESC
+    """, [portfolio_selector.value])
+
+    mo.ui.table(
+        selected_trades,
+        pagination=True,
+        page_size=10,
+        label="Portfolio transactions"
+    )
+    return
+
+
+@app.cell(hide_code=True)
+def _(mo):
+    mo.md(r"""
+    ## 03 · Cryptocurrency Market Watch
+
+    **A snapshot of the crypto market.**
+
+    Explore real Bitcoin and Ethereum prices downloaded from CoinGecko.
+
+    *Market prices are historical snapshots from the latest download, not live quotes. Portfolio trades are simulated.*
+    """)
+    return
+
+
+@app.cell
+def _(ask, mo):
+    market_data = ask("""
+        SELECT
+            asset_name,
+            price_usd,
+            fetched_at
+        FROM market_prices
+        ORDER BY asset_name
+    """)
+
+    def crypto_card(name, symbol, price):
+        return mo.Html(f"""
+            <div style="
+                background: #102B46;
+                border: 1px solid #244766;
+                border-radius: 16px;
+                padding: 24px;
+                min-height: 125px;
+                display: flex;
+                flex-direction: column;
+                justify-content: center;
+            ">
+                <div style="
+                    color: #BCD0E3;
+                    font-size: 12px;
+                    font-weight: 600;
+                    letter-spacing: 1px;
+                    margin-bottom: 14px;
+                ">{name} · {symbol}</div>
+
+                <div style="
+                    color: white;
+                    font-size: 28px;
+                    font-weight: 700;
+                    margin-bottom: 12px;
+                ">${price:,.2f}</div>
+
+                <div style="
+                    color: #A5C8F1;
+                    font-size: 11px;
+                ">USD · Latest downloaded price</div>
+            </div>
+        """)
+
+    crypto_prices = {
+        row["asset_name"]: row["price_usd"]
+        for row in market_data.iter_rows(named=True)
+    }
+
+    mo.hstack(
+        [
+            crypto_card("BITCOIN", "BTC", crypto_prices["Bitcoin"]),
+            crypto_card("ETHEREUM", "ETH", crypto_prices["Ethereum"]),
+        ],
+        widths="equal",
+        gap=1.5,
+    )
+    return (market_data,)
+
+
+@app.cell
+def _(market_data, mo):
+    last_update = market_data["fetched_at"].max()
+
+    mo.md(
+        f"""
+        **Data last updated:** {last_update.strftime('%B %d, %Y at %H:%M')} UTC
+
+        *Source: CoinGecko API. Prices are in USD and represent a snapshot,
+        not live market quotes.*
+        """
+    )
+    return
+
+
+@app.cell(hide_code=True)
+def _(mo):
+    mo.md(r"""
+    ## 04 · AI Portfolio Insights
+
+    **Your portfolio, explained in seconds.**
+
+    Understand your investment activity without needing to analyze complex financial data.
+
+    Select a portfolio above and generate a simple AI-powered summary of its trading activity, total volume, and fees.
+
+    *AI insights are for educational purposes and do not provide personalized investment advice.*
+    """)
+    return
+
+
+@app.cell
+def _(mo):
+    insights_button = mo.ui.run_button(
+        label="Generate AI Insights",
+        kind="success"
+    )
+
+    insights_button
+    return (insights_button,)
+
+
+@app.cell
+def _():
+    import os
+    import requests
+    from dotenv import load_dotenv
+
+    load_dotenv()
+
+    def generate_portfolio_insights(portfolio_name, metrics):
+        api_key = os.getenv("OPENROUTER_API_KEY")
+
+        if not api_key:
+            return "OpenRouter API key is missing."
+
+        prompt = f"""
+        Explain the following investment portfolio activity
+        in simple English.
+
+        Portfolio: {portfolio_name}
+        Total trades: {metrics['total_trades']}
+        Total trading volume: ${metrics['trading_volume']:,.2f}
+        Total trading fees: ${metrics['total_fees']:,.2f}
+
+        Write a short, clear explanation for an investment
+        club member who does not understand financial data.
+
+        Explain what the numbers mean and how the manager
+        could use this information.
+
+        Use no more than 100 words.
+        Do not invent numbers.
+        Do not recommend buying or selling investments.
+        Trading volume is not portfolio value.
+        """
+
+        response = requests.post(
+            "https://openrouter.ai/api/v1/chat/completions",
+            headers={
+                "Authorization": f"Bearer {api_key}",
+                "Content-Type": "application/json",
+            },
+            json={
+               "model": "deepseek/deepseek-v4.1-flash-1017",
+                "messages": [
+                    {
+                        "role": "system",
+                        "content": (
+                            "You are a financial data analyst. "
+                            "Explain facts clearly and accurately."
+                        ),
+                    },
+                    {
+                        "role": "user",
+                        "content": prompt,
+                    },
+                ],
+                "max_tokens": 250,
+            },
+            timeout=45,
+        )
+
+        response.raise_for_status()
+
+        return response.json()["choices"][0]["message"]["content"]
+
+    return generate_portfolio_insights, requests
+
+
+@app.cell
+def _(
+    generate_portfolio_insights,
+    insights_button,
+    mo,
+    portfolio_metrics,
+    portfolio_options,
+    portfolio_selector,
+    requests,
+):
+    mo.stop(
+        not insights_button.value,
+        mo.md("Click **Generate AI Insights** to analyze your portfolio.")
+    )
+
+    selected_portfolio_name = next(
+        name
+        for name, portfolio_id in portfolio_options.items()
+        if portfolio_id == portfolio_selector.value
+    )
+
+    current_metrics = portfolio_metrics.row(0, named=True)
+
+    try:
+        ai_insight = generate_portfolio_insights(
+            selected_portfolio_name,
+            current_metrics
+        )
+
+        insight_result = mo.callout(
+            mo.md(ai_insight),
+            kind="info"
+        )
+
+    except Exception as error:
+        if isinstance(error, requests.exceptions.HTTPError):
+            try:
+                details = error.response.json().get("error", {})
+                if isinstance(details, dict):
+                    reason = details.get("message", "No details provided")
+                else:
+                    reason = str(details)
+            except ValueError:
+                reason = "No error details available"
+
+            error_message = (
+                f"OpenRouter HTTP {error.response.status_code}: {reason}"
+            )
+        else:
+            error_message = f"Error: {type(error).__name__}"
+
+        insight_result = mo.callout(
+            mo.md(error_message),
+            kind="warn"
+        )
+
+    insight_result
     return
 
 
