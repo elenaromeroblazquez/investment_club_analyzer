@@ -1249,7 +1249,7 @@ def _():
                         "content": prompt,
                     },
                 ],
-                "max_tokens": 1000,
+                "max_tokens": 2000,
             },
             timeout=45,
         )
