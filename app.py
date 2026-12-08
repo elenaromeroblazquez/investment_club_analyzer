@@ -194,7 +194,6 @@ def _(mo, portfolio_metrics, portfolio_options, portfolio_selector):
         ),
         kind="success"
     )
-
     return
 
 
@@ -216,7 +215,6 @@ def _(mo):
 
     Compare the number of purchases and sales made by the selected portfolio.
     """)
-
     return
 
 
@@ -243,7 +241,7 @@ def _(alt, ask, portfolio_selector):
                 "number_of_trades:Q",
                 title="Number of Trades"
             ),
-        
+    
     color=alt.Color(
         "transaction_type:N",
         scale=alt.Scale(
@@ -594,7 +592,6 @@ def _(ask, mo, portfolio_selector, transaction_filter):
     )
 
     transaction_page
-
     return number_of_pages, selected_trades, trades_per_page, transaction_page
 
 
@@ -994,7 +991,6 @@ def _(ask, mo, portfolio_selector):
 
     # 4. Display the table
     mo.Html(holdings_html)
-
     return escape, portfolio_holdings
 
 
@@ -1042,7 +1038,7 @@ def _(mo):
     mo.md(r"""
     # 04 · Cryptocurrency Market Watch
 
-    ###**Explore real cryptocurrency market prices..**
+    ###**Explore real cryptocurrency market prices.**
     Check the latest downloaded prices of Bitcoin and Ethereum, using real market data from *CoinGecko*.
     """)
     return
@@ -1441,11 +1437,13 @@ def _(mo):
     # 06 · Data & Methodology
 
     ###**Reliable insights start with reliable data.**
-    This dashboard combines simulated Investment Club trading data with real cryptocurrency price snapshots from CoinGecko.
+    Understanding where the data comes from is just as important as understanding the results.
 
-    We use SQL to analyze portfolios and Python to independently verify key results.
+    This dashboard combines simulated Investment Club trading activity with real cryptocurrency price data from CoinGecko.
 
-    *The dashboard is designed for educational analysis, not investment recommendations.*
+    SQL is used to analyze portfolios, while Python independently verifies key financial metrics to ensure accuracy and consistency.
+
+    *This dashboard is designed for educational and analytical purposes, not investment recommendations.*
     """)
     return
 
@@ -1482,16 +1480,80 @@ def _(ask, mo, portfolio_metrics, portfolio_selector):
     assert abs(python_volume - sql_metrics["trading_volume"]) < 0.01
     assert abs(python_fees - sql_metrics["total_fees"]) < 0.01
 
-    mo.callout(
-        mo.md(
-            "**Verification passed!**\n\n"
-            f"- Total trades: {python_trade_count:,}\n"
-            f"- Trading volume: ${python_volume:,.2f}\n"
-            f"- Total fees: ${python_fees:,.2f}\n\n"
-            "Python calculations match the SQL results."
-        ),
-        kind="success"
-    )
+    mo.Html(f"""
+    <div style="
+        background: #103D31;
+        border: 1px solid #217A57;
+        border-radius: 16px;
+        padding: 26px;
+        color: white;
+    ">
+        <div style="
+            color: #A7E3CB;
+            font-size: 11px;
+            font-weight: 700;
+            letter-spacing: 1.5px;
+        ">
+            DATA QUALITY CHECK
+        </div>
+
+        <div style="
+            font-size: 24px;
+            font-weight: 700;
+            margin: 10px 0;
+        ">
+            All checks passed
+        </div>
+
+        <p style="color: #D1E7DD; font-size: 14px;">
+            The following metrics have been independently verified.
+        </p>
+
+        <div style="
+            display: grid;
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+            gap: 12px;
+            margin: 24px 0;
+        ">
+            <div style="background: #28785B; padding: 16px; border-radius: 10px;">
+                <div style="color: #A7E3CB; font-size: 11px;">
+                    TOTAL TRADES
+                </div>
+                <div style="font-size: 22px; font-weight: 700;">
+                    {python_trade_count:,}
+                </div>
+            </div>
+
+            <div style="background: #28785B; padding: 16px; border-radius: 10px;">
+                <div style="color: #A7E3CB; font-size: 11px;">
+                    TRADING VOLUME
+                </div>
+                <div style="font-size: 22px; font-weight: 700;">
+                    ${python_volume:,.2f}
+                </div>
+            </div>
+
+            <div style="background: #28785B; padding: 16px; border-radius: 10px;">
+                <div style="color: #A7E3CB; font-size: 11px;">
+                    TRADING FEES
+                </div>
+                <div style="font-size: 22px; font-weight: 700;">
+                    ${python_fees:,.2f}
+                </div>
+            </div>
+        </div>
+
+        <div style="
+            border-top: 1px solid #217A57;
+            padding-top: 16px;
+            font-size: 13px;
+            color: #A7E3CB;
+        ">
+            SQL and Python calculations return matching results
+            for all three metrics in the selected portfolio.
+        </div>
+    </div>
+    """)
     return
 
 
@@ -1561,7 +1623,6 @@ def _(mo):
     })
 
     methodology_details
-
     return
 
 
