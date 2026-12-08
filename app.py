@@ -1250,6 +1250,7 @@ def _():
                     },
                 ],
                 "max_tokens": 2000,
+                "reasoning": {"enabled": False},
             },
             timeout=45,
         )
