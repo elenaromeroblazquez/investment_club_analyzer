@@ -31,9 +31,10 @@ def _(mo):
     mo.md(r"""
     # 📊 Investment Club Analyzer
 
-    Explore your portfolio, track trading activity, understand costs, and discover market insights — all in one place.
+    ### Your investments, explained.
+    Explore portfolios, analyze trading activity, understand transaction costs, and discover market insights — all in one place.
 
-    *An interactive investment analytics dashboard powered by SQL, real market data, and AI.*
+    ####**18 Portfolios · Real Crypto Market Data · AI-Powered Insights**
     """)
     return
 
@@ -114,21 +115,20 @@ def _(ask, portfolio_selector):
 
 @app.cell
 def _(mo, portfolio_metrics):
-
     metrics = portfolio_metrics.row(0, named=True)
 
     def metric_card(label, value):
         return mo.Html(f"""
             <div style="
-                background: #102B46;
-                border: 1px solid #244766;
+                background: #103D31;
+                border: 1px solid #217A57;
                 border-radius: 16px;
                 padding: 24px;
                 min-height: 110px;
-                box-shadow: 0 4px 12px rgba(0,0,0,0.08);
                 display: flex;
                 flex-direction: column;
                 justify-content: center;
+                box-shadow: 0 4px 12px rgba(0,0,0,0.08);
             ">
                 <div style="
                     color: white;
@@ -138,7 +138,7 @@ def _(mo, portfolio_metrics):
                 ">{value}</div>
 
                 <div style="
-                    color: #BCD0E3;
+                    color: #A7E3CB;
                     font-size: 11px;
                     font-weight: 600;
                     letter-spacing: 1px;
@@ -231,14 +231,15 @@ def _(fees_by_type):
                 "total_fees:Q",
                 title="Trading Fees ($)"
             ),
+       
             color=alt.Color(
-                "asset_type:N",
-                scale=alt.Scale(
-                    domain=["stock", "ETF", "crypto"],
-                    range=["#245B86", "#2A9D8F", "#E9A23B"]
-                ),
-                legend=None
+            "asset_type:N",
+            scale=alt.Scale(
+                domain=["stock", "ETF", "crypto"],
+                range=["#F2C14E", "#E76F51", "#4285C5"]
             ),
+            legend=None
+    ),
             tooltip=[
                 alt.Tooltip("asset_type:N", title="Asset Type"),
                 alt.Tooltip(
@@ -326,17 +327,18 @@ def _(ask, mo):
     def crypto_card(name, symbol, price):
         return mo.Html(f"""
             <div style="
-                background: #102B46;
-                border: 1px solid #244766;
+                background: #103D31;
+                border: 1px solid #217A57;
                 border-radius: 16px;
                 padding: 24px;
                 min-height: 125px;
                 display: flex;
                 flex-direction: column;
                 justify-content: center;
+                box-shadow: 0 4px 12px rgba(0,0,0,0.08);
             ">
                 <div style="
-                    color: #BCD0E3;
+                    color: #A7E3CB;
                     font-size: 12px;
                     font-weight: 600;
                     letter-spacing: 1px;
@@ -351,7 +353,7 @@ def _(ask, mo):
                 ">${price:,.2f}</div>
 
                 <div style="
-                    color: #A5C8F1;
+                    color: #A7E3CB;
                     font-size: 11px;
                 ">USD · Latest downloaded price</div>
             </div>
@@ -364,8 +366,16 @@ def _(ask, mo):
 
     mo.hstack(
         [
-            crypto_card("BITCOIN", "BTC", crypto_prices["Bitcoin"]),
-            crypto_card("ETHEREUM", "ETH", crypto_prices["Ethereum"]),
+            crypto_card(
+                "BITCOIN",
+                "BTC",
+                crypto_prices["Bitcoin"]
+            ),
+            crypto_card(
+                "ETHEREUM",
+                "ETH",
+                crypto_prices["Ethereum"]
+            ),
         ],
         widths="equal",
         gap=1.5,
@@ -478,7 +488,18 @@ def _():
 
         response.raise_for_status()
 
-        return response.json()["choices"][0]["message"]["content"]
+    
+        data = response.json()
+        message = data["choices"][0]["message"]
+        content = message.get("content")
+
+        if not isinstance(content, str) or not content.strip():
+            return (
+                "The AI did not return an explanation. "
+                "Please click Generate AI Insights again."
+            )
+
+        return content.strip()
 
     return generate_portfolio_insights, requests
 
@@ -540,6 +561,106 @@ def _(
         )
 
     insight_result
+    return
+
+
+@app.cell(hide_code=True)
+def _(mo):
+    mo.md(r"""
+    ## 05 · Data & Methodology
+
+    **Reliable insights start with reliable data.**
+
+    This dashboard combines simulated Investment Club trading data with real cryptocurrency price snapshots from CoinGecko.
+
+    We use SQL to analyze portfolios and Python to independently verify key results.
+
+    *The dashboard is designed for educational analysis, not investment recommendations.*
+    """)
+    return
+
+
+@app.cell
+def _(ask, mo, portfolio_metrics, portfolio_selector):
+    verification_trades = ask("""
+        SELECT
+            quantity,
+            price_per_unit,
+            fee
+        FROM trades
+        WHERE portfolio_id = ?
+    """, [portfolio_selector.value])
+
+    python_trade_count = len(verification_trades)
+
+    python_volume = round(
+        sum(
+            row["quantity"] * row["price_per_unit"]
+            for row in verification_trades.iter_rows(named=True)
+        ),
+        2
+    )
+
+    python_fees = round(
+        sum(verification_trades["fee"].to_list()),
+        2
+    )
+
+    sql_metrics = portfolio_metrics.row(0, named=True)
+
+    assert python_trade_count == sql_metrics["total_trades"]
+    assert abs(python_volume - sql_metrics["trading_volume"]) < 0.01
+    assert abs(python_fees - sql_metrics["total_fees"]) < 0.01
+
+    mo.callout(
+        mo.md(
+            "**Verification passed!**\n\n"
+            f"- Total trades: {python_trade_count:,}\n"
+            f"- Trading volume: ${python_volume:,.2f}\n"
+            f"- Total fees: ${python_fees:,.2f}\n\n"
+            "Python calculations match the SQL results."
+        ),
+        kind="success"
+    )
+    return
+
+
+@app.cell(hide_code=True)
+def _(mo):
+    mo.md(r"""
+    ### Data Sources
+
+    **Investment Club Database**
+
+    The dashboard uses a DuckDB database containing simulated investment club data, including portfolios, assets, and trading transactions.
+
+    **Cryptocurrency Market Data**
+
+    Bitcoin and Ethereum prices are downloaded from the CoinGecko API using Python and stored in DuckDB.
+
+    These prices represent a snapshot from the last download, not live market prices.
+
+    ### How the Analysis Works
+
+    - **Total Trades:** Number of transactions in the selected portfolio.
+    - **Trading Volume:** Total value of purchases and sales, excluding fees.
+    - **Total Fees:** Sum of trading commissions.
+    - **Trading Fees by Asset Type:** Fees grouped into stocks, ETFs, and cryptocurrencies.
+    - **AI Insights:** Simple explanations generated from SQL results using OpenRouter.
+
+    ### Data Verification
+
+    Python independently calculates the number of trades, trading volume, and total fees.
+
+    These results are compared with the SQL calculations to check their accuracy.
+
+    ### Important Limitations
+
+    - Investment club transactions are simulated.
+    - Cryptocurrency prices come from real market data, but are not continuously updated.
+    - Trading volume does not represent portfolio value or investment profit.
+    - AI explanations are informational and are not investment recommendations.
+    """)
     return
 
 
