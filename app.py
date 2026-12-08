@@ -29,7 +29,7 @@ def _(mo):
 @app.cell(hide_code=True)
 def _(mo):
     mo.md(r"""
-    # **📊 Investment Club Analyzer**
+    # **📊 INVESTMENT CLUB ANALYZER**
 
     ###**Your investments, explained.**
     ####18 Portfolios · Real Crypto Market Data · AI-Powered Insights
@@ -59,7 +59,6 @@ def _(ask):
         FROM portfolios
         ORDER BY portfolio_id
     """)
-
     return (portfolios,)
 
 
@@ -85,7 +84,7 @@ def _(mo):
     mo.md(r"""
     ##**→ Portfolio Performance**
 
-    Key trading metrics for the selected portfolio.
+    See how many trades this portfolio has made, how much money was traded, and how much was paid in fees.
     """)
     return
 
@@ -166,10 +165,233 @@ def _(mo, portfolio_metrics):
 @app.cell(hide_code=True)
 def _(mo):
     mo.md(r"""
+    *Trading Volume represents the total value of all purchases and sales. It does not represent the current portfolio value or investment returns.*
+    """)
+    return
+
+
+@app.cell
+def _(mo, portfolio_metrics, portfolio_options, portfolio_selector):
+    overview_metrics = portfolio_metrics.row(0, named=True)
+
+    overview_portfolio_name = next(
+        name
+        for name, portfolio_id in portfolio_options.items()
+        if portfolio_id == portfolio_selector.value
+    )
+
+    overview_summary = (
+        f"### {overview_portfolio_name}\n\n"
+        f"- Completed **{overview_metrics['total_trades']:,} trades**\n"
+        f"- Total trading volume: **USD {overview_metrics['trading_volume']:,.2f}**\n"
+        f"- Total trading fees: **USD {overview_metrics['total_fees']:,.2f}**"
+    )
+
+    mo.callout(
+        mo.md(
+            "**WHAT DO THESE NUMBERS TELL US?**\n\n"
+            + overview_summary
+        ),
+        kind="success"
+    )
+
+    return
+
+
+@app.cell(hide_code=True)
+def _(mo):
+    mo.md(r"""
     # 02 · Trading Activity & Costs
 
-    ###**Understand where your trading money goes.**
-    Explore trading fees by asset type and review the purchases and sales made by your selected portfolio.
+    ###**Understand how your portfolio trades.**
+    See how often your portfolio buys and sells, which assets are traded the most, and how much you pay in trading fees.
+    """)
+    return
+
+
+@app.cell
+def _(mo):
+    mo.md("""
+    ##**→ Does this portfolio <span style="color:#2563EB">buy</span> or <span style="color:#F97316">sell</span> more often?**
+
+    Compare the number of purchases and sales made by the selected portfolio.
+    """)
+
+    return
+
+
+@app.cell
+def _(alt, ask, portfolio_selector):
+    buy_sell_data = ask("""
+        SELECT
+            CASE
+                WHEN trade_type = 'buy' THEN 'Buy'
+                ELSE 'Sell'
+            END AS transaction_type,
+            COUNT(*) AS number_of_trades
+        FROM trades
+        WHERE portfolio_id = ?
+        GROUP BY trade_type
+        ORDER BY transaction_type
+    """, [portfolio_selector.value])
+
+    buy_sell_chart = (
+        alt.Chart(alt.Data(values=buy_sell_data.to_dicts()))
+        .mark_arc(innerRadius=65)
+        .encode(
+            theta=alt.Theta(
+                "number_of_trades:Q",
+                title="Number of Trades"
+            ),
+        
+    color=alt.Color(
+        "transaction_type:N",
+        scale=alt.Scale(
+            domain=["Buy", "Sell"],
+            range=["#2563EB", "#F97316"]
+        ),
+        legend=None
+    ),
+
+            tooltip=[
+                alt.Tooltip("transaction_type:N", title="Type"),
+                alt.Tooltip("number_of_trades:Q", title="Trades")
+            ]
+        )
+        .properties(
+            width="container",
+            height=280,
+        )
+    )
+
+    buy_sell_chart
+    return (buy_sell_data,)
+
+
+@app.cell(hide_code=True)
+def _(mo):
+    mo.md(r"""
+    *This chart compares the number of purchases (blue) and sales (orange). A larger section means more transactions of that type, not more money traded.*
+    """)
+    return
+
+
+@app.cell
+def _(buy_sell_data, mo):
+    buy_count = sum(
+        row["number_of_trades"]
+        for row in buy_sell_data.iter_rows(named=True)
+        if row["transaction_type"] == "Buy"
+    )
+
+    sell_count = sum(
+        row["number_of_trades"]
+        for row in buy_sell_data.iter_rows(named=True)
+        if row["transaction_type"] == "Sell"
+    )
+
+    total_operations = buy_count + sell_count
+
+    buy_percentage = (
+        buy_count / total_operations * 100
+        if total_operations > 0 else 0
+    )
+
+    sell_percentage = (
+        sell_count / total_operations * 100
+        if total_operations > 0 else 0
+    )
+
+    mo.md(
+        f"🔵 **BUY:** {buy_count} trades ({buy_percentage:.1f}%)"
+        f"\n\n"
+        f"🟠 **SELL:** {sell_count} trades ({sell_percentage:.1f}%)"
+    )
+    return
+
+
+@app.cell(hide_code=True)
+def _(mo):
+    mo.md(r"""
+    ##**→ Which assets are traded the most?**
+
+    Discover which five assets have the highest total trading volume in the selected portfolio.
+    """)
+    return
+
+
+@app.cell
+def _(alt, ask, portfolio_selector):
+    top_traded_assets = ask("""
+        SELECT
+            a.asset_name AS asset_name,
+            ROUND(SUM(t.quantity * t.price_per_unit), 2) AS trading_volume
+        FROM trades t
+        JOIN assets a
+            ON t.asset_id = a.asset_id
+        WHERE t.portfolio_id = ?
+        GROUP BY a.asset_name
+        ORDER BY trading_volume DESC
+        LIMIT 5
+    """, [portfolio_selector.value])
+
+    # Green shades from darkest to lightest
+    green_shades = [
+        "#103D31",
+        "#217A57",
+        "#39956E",
+        "#63B58E",
+        "#A7E3CB"
+    ]
+
+    top_assets_rows = top_traded_assets.to_dicts()
+
+    for i, asset in enumerate(top_assets_rows):
+        asset["bar_color"] = green_shades[i]
+
+    top_assets_chart = (
+        alt.Chart(alt.Data(values=top_assets_rows))
+        .mark_bar(cornerRadiusEnd=5)
+        .encode(
+            y=alt.Y(
+                "asset_name:N",
+                title=None,
+                sort="-x"
+            ),
+            x=alt.X(
+                "trading_volume:Q",
+                title="Trading Volume (USD)"
+            ),
+            color=alt.Color(
+                "bar_color:N",
+                scale=None,
+                legend=None
+            ),
+            tooltip=[
+                alt.Tooltip("asset_name:N", title="Asset"),
+                alt.Tooltip(
+                    "trading_volume:Q",
+                    title="Trading Volume",
+                    format=",.2f"
+                )
+            ]
+        )
+        .properties(
+            width="container",
+            height=280,
+
+        )
+    )
+
+    top_assets_chart
+    return
+
+
+@app.cell(hide_code=True)
+def _(mo):
+    mo.md(r"""
+    *This chart shows the 5 assets with the highest trading volume.
+    Longer bars mean more money was traded in that asset, including both purchases and sales. The darkest green represents the most traded asset. Trading volume does not mean investment profit or current holdings.*
     """)
     return
 
@@ -177,9 +399,9 @@ def _(mo):
 @app.cell(hide_code=True)
 def _(mo):
     mo.md(r"""
-    ##**→ Trading Fees by Asset Type**
+    ## **→ How much does trading cost?**
 
-    Compare trading fees across stocks, ETFs, and cryptocurrencies.
+    See how much your portfolio pays in trading fees for stocks, ETFs, and cryptocurrencies.
     """)
     return
 
@@ -224,7 +446,7 @@ def _(fees_by_type):
                 "total_fees:Q",
                 title="Trading Fees ($)"
             ),
-       
+   
             color=alt.Color(
             "asset_type:N",
             scale=alt.Scale(
@@ -252,12 +474,56 @@ def _(fees_by_type):
     return (alt,)
 
 
+@app.cell
+def _(fees_by_type, mo):
+    fee_rows = fees_by_type.to_dicts()
+
+    if fee_rows:
+        highest_fee_asset = max(
+            fee_rows,
+            key=lambda row: row["total_fees"]
+        )
+
+        fee_asset_type = {
+            "stock": "stocks",
+            "ETF": "ETFs",
+            "crypto": "cryptocurrencies"
+        }.get(
+            highest_fee_asset["asset_type"],
+            highest_fee_asset["asset_type"]
+        )
+
+        fee_insight = (
+            f"**Key takeaway:** The highest trading fees came from "
+            f"**{fee_asset_type}**, with a total of "
+            f"**USD {highest_fee_asset['total_fees']:,.2f}**."
+        )
+    else:
+        fee_insight = (
+            "**Key takeaway:** No trading fees were recorded "
+            "for this portfolio."
+        )
+
+    mo.callout(
+        mo.md(fee_insight),
+        kind="success"
+    )
+    return
+
+
 @app.cell(hide_code=True)
 def _(mo):
     mo.md(r"""
-    ##**→ Transaction History**
+    *This chart compares the total trading fees paid for stocks, ETFs, and cryptocurrencies. Taller bars mean higher transaction costs, not investment losses.*
+    """)
+    return
 
-    A detailed look at the selected portfolio's trades.
+
+@app.cell(hide_code=True)
+def _(mo):
+    mo.md(r"""
+    ## **→ What transactions were made?**
+    Explore each purchase and sale, including the asset, date, number of units, price, and trading fee.
     """)
     return
 
@@ -278,6 +544,14 @@ def _(mo):
     return (transaction_filter,)
 
 
+@app.cell(hide_code=True)
+def _(mo):
+    mo.md(r"""
+    *Use the ****Transaction Type filter**** to view all trades, only purchases (Buy), or only sales (Sell). The transaction table and count update automatically.*
+    """)
+    return
+
+
 @app.cell
 def _(ask, mo, portfolio_selector, transaction_filter):
     selected_trades = ask("""
@@ -296,7 +570,7 @@ def _(ask, mo, portfolio_selector, transaction_filter):
         JOIN assets a
             ON t.asset_id = a.asset_id
         WHERE t.portfolio_id = ?
-          AND (? = 'all' OR t.trade_type = ?)
+            AND (? = 'all' OR t.trade_type = ?)
         ORDER BY t.trade_date DESC
     """, [
         portfolio_selector.value,
@@ -304,14 +578,194 @@ def _(ask, mo, portfolio_selector, transaction_filter):
         transaction_filter.value
     ])
 
-    mo.ui.table(
-        selected_trades,
-        pagination=True,
-        page_size=10,
-        label="Portfolio transactions"
+    trades_per_page = 10
+    number_of_pages = max(
+        1,
+        (len(selected_trades) + trades_per_page - 1) // trades_per_page
     )
 
-    return (selected_trades,)
+    transaction_page = mo.ui.dropdown(
+        options={
+            f"Page {i} of {number_of_pages}": i
+            for i in range(1, number_of_pages + 1)
+        },
+        value=f"Page 1 of {number_of_pages}",
+        label="Browse transactions"
+    )
+
+    transaction_page
+
+    return number_of_pages, selected_trades, trades_per_page, transaction_page
+
+
+@app.cell
+def _(mo, number_of_pages, selected_trades, trades_per_page, transaction_page):
+    import html as trade_html_tools
+
+    # 1. Select the transactions for the current page
+    trade_page_number = transaction_page.value
+
+    trade_page_data = selected_trades.slice(
+        (trade_page_number - 1) * trades_per_page,
+        trades_per_page
+    )
+
+    # 2. Create the table rows
+    trade_table_rows = ""
+
+    for trade in trade_page_data.iter_rows(named=True):
+
+        trade_asset = trade_html_tools.escape(str(trade["Asset"]))
+        trade_date = trade_html_tools.escape(str(trade["Date"]))
+        trade_type = str(trade["Transaction"])
+
+        trade_color = (
+            "#2563EB" if trade_type == "Buy" else "#F97316"
+        )
+
+        trade_background = (
+            "#EFF6FF" if trade_type == "Buy" else "#FFF3E8"
+        )
+
+        trade_units = f'{trade["Units"]:,.0f}'
+        trade_unit_price = f'{trade["Unit Price ($)"]:,.2f}'
+        trade_value = f'{trade["Trade Value ($)"]:,.2f}'
+        trade_fee = f'{trade["Fee ($)"]:,.2f}'
+
+        trade_table_rows += f"""
+        <tr style="border-bottom:1px solid #E6EEE9;">
+
+            <td style="padding:14px 16px; font-weight:500;">
+                {trade_asset}
+            </td>
+
+            <td style="padding:14px 16px; color:#61736B;">
+                {trade_date}
+            </td>
+
+            <td style="padding:14px 16px;">
+                <span style="
+                    background:{trade_background};
+                    color:{trade_color};
+                    padding:6px 12px;
+                    border-radius:20px;
+                    font-size:12px;
+                    font-weight:700;
+                ">
+                    {trade_type}
+                </span>
+            </td>
+
+            <td style="padding:14px 16px; text-align:right;">
+                {trade_units}
+            </td>
+
+            <td style="padding:14px 16px; text-align:right;">
+                ${trade_unit_price}
+            </td>
+
+            <td style="
+                padding:14px 16px;
+                text-align:right;
+                font-weight:600;
+            ">
+                ${trade_value}
+            </td>
+
+            <td style="padding:14px 16px; text-align:right;">
+                ${trade_fee}
+            </td>
+
+        </tr>
+        """
+
+    # 3. Build the custom table
+    trade_table_html = f"""
+    <div style="
+        border:1px solid #DCE8E1;
+        border-radius:14px;
+        overflow:hidden;
+        font-family:inherit;
+        background:white;
+    ">
+
+        <div style="
+            background:#103D31;
+            color:white;
+            padding:20px 24px;
+            display:flex;
+            align-items:center;
+            justify-content:space-between;
+        ">
+            <span style="font-size:17px; font-weight:600;">
+                Transaction History
+            </span>
+
+            <span style="color:#A7E3CB; font-size:13px;">
+                {len(selected_trades)} transactions
+            </span>
+        </div>
+
+        <div style="overflow-x:auto;">
+            <table style="
+            width:100%;
+            table-layout:fixed;
+            border-collapse:collapse;
+            font-size:12px;
+                color:#253D32;
+            ">
+
+                <thead style="background:#F0F6F2;">
+                    <tr>
+                        <th style="padding:15px 16px; text-align:left;">
+                            ASSET
+                        </th>
+                        <th style="padding:15px 16px; text-align:left;">
+                            DATE
+                        </th>
+                        <th style="padding:15px 16px; text-align:left;">
+                            TYPE
+                        </th>
+                        <th style="padding:15px 16px; text-align:right;">
+                            UNITS
+                        </th>
+                        <th style="padding:15px 16px; text-align:right;">
+                            UNIT PRICE
+                        </th>
+                        <th style="padding:15px 16px; text-align:right;">
+                            TRADE VALUE
+                        </th>
+                        <th style="padding:15px 16px; text-align:right;">
+                            FEE
+                        </th>
+                    </tr>
+                </thead>
+
+                <tbody>
+                    {trade_table_rows}
+                </tbody>
+            </table>
+        </div>
+
+        <div style="
+            padding:13px 24px;
+            background:#F8FBF9;
+            color:#61736B;
+            font-size:12px;
+            text-align:right;
+            border-top:1px solid #E6EEE9;
+        ">
+            Page {trade_page_number} of {number_of_pages}
+            &nbsp; | &nbsp;
+            Showing {len(trade_page_data)} transactions
+        </div>
+
+    </div>
+    """
+
+    # 4. Display the custom table
+    mo.Html(trade_table_html)
+    return
 
 
 @app.cell
@@ -336,10 +790,21 @@ def _(mo):
     mo.md(r"""
     #  03 · Portfolio Holdings
 
-    ###**Discover what's inside your portfolio.**
-    Explore the assets held by your selected portfolio and see how many units it owns.
+    ###**Discover what is in your portfolio.**
+    Discover which investments remain after purchases and sales, and how many units of each asset your portfolio holds.
 
-    *Holdings are calculated from simulated purchases and sales. They do not represent live account balances.*
+
+    *Holdings are calculated from simulated purchases and sales, not live investment accounts.*
+    """)
+    return
+
+
+@app.cell(hide_code=True)
+def _(mo):
+    mo.md(r"""
+    ## **→ What types of investments does this portfolio hold?**
+
+    See how many different stocks, ETFs, and cryptocurrencies are held in the selected portfolio.
     """)
     return
 
@@ -386,7 +851,6 @@ def _(alt, pl, portfolio_holdings):
         .properties(
             width="container",
             height=250,
-            title="Portfolio Composition by Asset Type"
         )
     )
 
@@ -394,8 +858,29 @@ def _(alt, pl, portfolio_holdings):
     return
 
 
+@app.cell(hide_code=True)
+def _(mo):
+    mo.md(r"""
+    *This chart shows the number of different assets held in each category (stocks, ETFs, and cryptocurrencies). It does not represent their market value or percentage of the portfolio's total value.*
+    """)
+    return
+
+
+@app.cell(hide_code=True)
+def _(mo):
+    mo.md(r"""
+    ## **→ Which investments are still held?**
+
+    Explore the assets that remain after purchases and sales. The table shows each asset's category and the number of units currently held.
+    """)
+    return
+
+
 @app.cell
 def _(ask, mo, portfolio_selector):
+    from html import escape
+
+    # 1. Get the holdings for the selected portfolio
     portfolio_holdings = ask("""
         SELECT
             a.asset_name AS "Asset",
@@ -420,18 +905,101 @@ def _(ask, mo, portfolio_selector):
         ORDER BY "Units Held" DESC
     """, [portfolio_selector.value])
 
-    mo.ui.table(
-        portfolio_holdings,
-        pagination=True,
-        page_size=10,
-        label="Current portfolio holdings"
+    # 2. Build the rows of the custom table
+    holdings_rows_html = ""
+
+    for holding in portfolio_holdings.iter_rows(named=True):
+        asset_name = escape(str(holding["Asset"]))
+        asset_type = escape(
+        {"stock": "Stock", "ETF": "ETF", "crypto": "Crypto"}.get(
+            str(holding["Asset Type"]),
+            str(holding["Asset Type"])
+        )
     )
-    return (portfolio_holdings,)
+
+        units = f'{holding["Units Held"]:,.0f}'
+
+        holdings_rows_html += f"""
+        <tr>
+            <td style="padding:14px 20px; border-bottom:1px solid #E6EEE9;
+                       font-weight:500;">
+                {asset_name}
+            </td>
+            <td style="padding:14px 20px; border-bottom:1px solid #E6EEE9;
+                       color:#61736B;">
+                {asset_type}
+            </td>
+            <td style="padding:14px 20px; border-bottom:1px solid #E6EEE9;
+                       text-align:right; font-weight:600;">
+                {units}
+            </td>
+        </tr>
+        """
+
+    # 3. Create the custom table
+    holdings_html = f"""
+    <div style="
+        border:1px solid #DCE8E1;
+        border-radius:14px;
+        overflow:hidden;
+        font-family:inherit;
+        background:white;
+    ">
+
+        <div style="
+            background:#103D31;
+            color:white;
+            padding:20px 24px;
+            display:flex;
+            justify-content:space-between;
+            align-items:center;
+        ">
+            <span style="font-size:17px; font-weight:600;">
+                Current Investments
+            </span>
+
+            <span style="color:#A7E3CB; font-size:13px;">
+                {len(portfolio_holdings)} assets
+            </span>
+        </div>
+
+        <div style="overflow-x:auto;">
+            <table style="
+                width:100%;
+                border-collapse:collapse;
+                font-size:14px;
+                color:#253D32;
+            ">
+                <thead style="background:#F0F6F2;">
+                    <tr>
+                        <th style="padding:15px 20px; text-align:left;">
+                            ASSET
+                        </th>
+                        <th style="padding:15px 20px; text-align:left;">
+                            ASSET TYPE
+                        </th>
+                        <th style="padding:15px 20px; text-align:right;">
+                            UNITS HELD
+                        </th>
+                    </tr>
+                </thead>
+
+                <tbody>
+                    {holdings_rows_html}
+                </tbody>
+            </table>
+        </div>
+    </div>
+    """
+
+    # 4. Display the table
+    mo.Html(holdings_html)
+
+    return escape, portfolio_holdings
 
 
 @app.cell
 def _(ask, mo, portfolio_selector):
-
     negative_holdings = ask("""
         SELECT
             a.asset_name AS "Asset",
@@ -474,10 +1042,8 @@ def _(mo):
     mo.md(r"""
     # 04 · Cryptocurrency Market Watch
 
-    ###**A snapshot of the crypto market.**
-    Explore real Bitcoin and Ethereum prices downloaded from CoinGecko.
-
-    *Market prices are historical snapshots from the latest download, not live quotes. Portfolio trades are simulated.*
+    ###**Explore real cryptocurrency market prices..**
+    Check the latest downloaded prices of Bitcoin and Ethereum, using real market data from *CoinGecko*.
     """)
     return
 
@@ -560,8 +1126,8 @@ def _(market_data, mo):
         f"""
         **Data last updated:** {last_update.strftime('%B %d, %Y at %H:%M')} UTC
 
-        *Source: CoinGecko API. Prices are in USD and represent a snapshot,
-        not live market quotes.*
+        *Source: CoinGecko API. These are downloaded market price snapshots, not live quotes or portfolio valuations.*
+
         """
     )
     return
@@ -573,9 +1139,7 @@ def _(mo):
     # 05 · AI Portfolio Insights
 
     ###**Your portfolio, explained in seconds.**
-    Understand your investment activity without needing to analyze complex financial data.
-
-    Select a portfolio above and generate a simple AI-powered summary of its trading activity, total volume, and fees.
+    Let AI turn your portfolio's trading activity, volume, and fees into a simple explanation anyone can understand.
 
     *AI insights are for educational purposes and do not provide personalized investment advice.*
     """)
@@ -585,11 +1149,16 @@ def _(mo):
 @app.cell
 def _(mo):
     insights_button = mo.ui.run_button(
-        label="Generate AI Insights",
+        label='<span style="color:#FFFFFF !important; font-weight:800;">✨ GENERATE AI INSIGHTS</span>',
         kind="success"
     )
 
-    insights_button
+    insights_button.style({
+        "display": "inline-block",
+        "border-radius": "12px",
+        "padding": "8px 18px",
+        "box-shadow": "0 0 12px rgba(33, 122, 87, 0.45), 0 0 24px rgba(33, 122, 87, 0.18)",
+    })
     return (insights_button,)
 
 
@@ -608,25 +1177,59 @@ def _():
             return "OpenRouter API key is missing."
 
         prompt = f"""
-        Explain the following investment portfolio activity
-        in simple English.
+    You are explaining investment club trading activity
+    to someone who does not understand financial data.
 
-        Portfolio: {portfolio_name}
-        Total trades: {metrics['total_trades']}
-        Total trading volume: ${metrics['trading_volume']:,.2f}
-        Total trading fees: ${metrics['total_fees']:,.2f}
+    Portfolio: {portfolio_name}
+    Total trades: {metrics['total_trades']}
+    Total trading volume: USD {metrics['trading_volume']:,.2f}
+    Total trading fees: USD {metrics['total_fees']:,.2f}
 
-        Write a short, clear explanation for an investment
-        club member who does not understand financial data.
+    Write a short, useful analysis in very simple English.
 
-        Explain what the numbers mean and how the manager
-        could use this information.
+    Use EXACTLY these three headings, each on its own line:
 
-        Use no more than 100 words.
-        Do not invent numbers.
-        Do not recommend buying or selling investments.
-        Trading volume is not portfolio value.
-        """
+    Trading Activity:
+    Explain the number of trades and what trading volume means.
+
+    Trading Costs:
+    Explain the total fees and what they represent.
+    Calculate fees as a percentage of trading volume
+    only if trading volume is greater than zero.
+
+    Key Takeaway:
+    Explain one useful conclusion a portfolio manager
+    can draw from the available data.
+    Mention one important limitation.
+
+    Important rules:
+    - Maximum 120 words in total.
+    - Use short sentences and everyday language.
+    - Write one short paragraph under each heading.
+    - Do not add other headings or an introduction.
+    - Do not use Markdown symbols such as ** or #.
+    - Do not repeat the same explanation.
+    - Do not invent data or unsupported conclusions.
+    - Do not recommend buying or selling investments.
+    - Do not claim the portfolio is profitable or unprofitable.
+    - Trading volume is not current portfolio value.
+    - Trading fees are costs, not investment losses.
+    - Write USD before monetary values instead of dollar signs.
+    - Do not describe trading activity as high, low, frequent,
+      or infrequent without a comparison or benchmark.
+    - Do not describe trading fees as cheap, expensive, high,
+      or low without a relevant benchmark.
+    - Do not assume that a higher trading volume means
+      better investment performance.
+    - Only draw conclusions directly supported by the
+      numbers provided.
+    - In the Key Takeaway, explain how the manager can
+      monitor trading activity and costs without judging
+      whether they are good or bad.
+      - Do not imply that the dashboard currently provides
+      historical trends or comparisons over time.
+
+    """
 
         response = requests.post(
             "https://openrouter.ai/api/v1/chat/completions",
@@ -635,13 +1238,14 @@ def _():
                 "Content-Type": "application/json",
             },
             json={
-               "model": "deepseek/deepseek-v4.1-flash-1017",
+                "model": "deepseek/deepseek-v4.1-flash-1017",
                 "messages": [
                     {
                         "role": "system",
                         "content": (
-                            "You are a financial data analyst. "
-                            "Explain facts clearly and accurately."
+                            "You are a careful financial data analyst. "
+                            "Explain only what the provided data supports. "
+                            "Follow the requested format exactly."
                         ),
                     },
                     {
@@ -656,7 +1260,6 @@ def _():
 
         response.raise_for_status()
 
-    
         data = response.json()
         message = data["choices"][0]["message"]
         content = message.get("content")
@@ -674,6 +1277,7 @@ def _():
 
 @app.cell
 def _(
+    escape,
     generate_portfolio_insights,
     insights_button,
     mo,
@@ -701,44 +1305,103 @@ def _(
             current_metrics
         )
 
-        # Display the AI explanation in a styled card
+        # Format the AI explanation into readable sections
+        section_titles = {
+            "Trading Activity:": "TRADING ACTIVITY",
+            "Trading Costs:": "TRADING COSTS",
+            "Key Takeaway:": "KEY TAKEAWAY",
+        }
+
+        insight_sections_html = ""
+        current_title = None
+        current_lines = []
+
+        def render_insight_section(title, lines):
+            content = escape(" ".join(lines).strip())
+
+            if not content:
+                return ""
+
+            heading_html = (
+                f'<div style="color:#A7E3CB; '
+                f'font-size:12px; font-weight:700; '
+                f'letter-spacing:0.8px; margin-bottom:8px;">'
+                f'{escape(title)}</div>'
+                if title else ""
+            )
+
+            return f"""
+            <div style="margin-bottom:22px;">
+                {heading_html}
+                <div style="
+                    color:white;
+                    font-size:14px;
+                    line-height:1.8;
+                ">{content}</div>
+            </div>
+            """
+
+        for line in ai_insight.splitlines():
+            clean_line = line.strip()
+
+            if clean_line in section_titles:
+                insight_sections_html += render_insight_section(
+                    current_title,
+                    current_lines
+                )
+
+                current_title = section_titles[clean_line]
+                current_lines = []
+
+            elif clean_line:
+                current_lines.append(clean_line)
+
+        insight_sections_html += render_insight_section(
+            current_title,
+            current_lines
+        )
+
+        # Display the styled AI card
         insight_result = mo.Html(f"""
             <div style="
-                background: #103D31;
-                border: 1px solid #217A57;
-                border-radius: 16px;
-                padding: 26px;
-                color: white;
-                line-height: 1.8;
-                box-shadow: 0 4px 12px rgba(0,0,0,0.08);
+                background:#103D31;
+                border:1px solid #217A57;
+                border-radius:16px;
+                padding:28px;
+                color:white;
+                box-shadow:0 4px 12px rgba(0,0,0,0.08);
             ">
-                <div style="
-                    color: #A7E3CB;
-                    font-size: 11px;
-                    font-weight: 700;
-                    letter-spacing: 1px;
-                    margin-bottom: 12px;
-                ">AI PORTFOLIO ANALYSIS</div>
 
                 <div style="
-                    font-size: 20px;
-                    font-weight: 700;
-                    margin-bottom: 14px;
-                ">{selected_portfolio_name}</div>
+                    color:#A7E3CB;
+                    font-size:11px;
+                    font-weight:700;
+                    letter-spacing:1px;
+                    margin-bottom:12px;
+                ">
+                    AI PORTFOLIO ANALYSIS
+                </div>
 
                 <div style="
-                    font-size: 14px;
-                    line-height: 1.8;
-                    white-space: pre-wrap;
-                ">{ai_insight}</div>
+                    font-size:21px;
+                    font-weight:700;
+                    margin-bottom:24px;
+                ">
+                    {escape(selected_portfolio_name)}
+                </div>
+
+                {insight_sections_html}
 
                 <div style="
-                    border-top: 1px solid #217A57;
-                    margin-top: 20px;
-                    padding-top: 12px;
-                    color: #A7E3CB;
-                    font-size: 11px;
-                ">AI-generated explanation based on SQL results</div>
+                    border-top:1px solid #217A57;
+                    padding-top:14px;
+                    margin-top:8px;
+                    color:#A7E3CB;
+                    font-size:11px;
+                ">
+                    AI-generated explanation based on SQL results
+                </div>
+
             </div>
         """)
 
@@ -747,14 +1410,18 @@ def _(
             try:
                 details = error.response.json().get("error", {})
                 if isinstance(details, dict):
-                    reason = details.get("message", "No details provided")
+                    reason = details.get(
+                        "message",
+                        "No details provided"
+                    )
                 else:
                     reason = str(details)
             except ValueError:
                 reason = "No error details available"
 
             error_message = (
-                f"OpenRouter HTTP {error.response.status_code}: {reason}"
+                f"OpenRouter HTTP "
+                f"{error.response.status_code}: {reason}"
             )
         else:
             error_message = f"Error: {type(error).__name__}"
@@ -765,7 +1432,6 @@ def _(
         )
 
     insight_result
-
     return
 
 
@@ -829,42 +1495,73 @@ def _(ask, mo, portfolio_metrics, portfolio_selector):
     return
 
 
-@app.cell(hide_code=True)
+@app.cell
 def _(mo):
-    mo.md(r"""
-    ###**Data Sources**
+    methodology_details = mo.accordion({
+       "**DATA SOURCES**": mo.md("""
+    <u>Investment Club Database</u>
 
-    **Investment Club Database**
+    The dashboard uses a DuckDB database containing simulated
+    investment club data, including portfolios, assets, and
+    trading transactions.
 
-    The dashboard uses a DuckDB database containing simulated investment club data, including portfolios, assets, and trading transactions.
+    <u>Cryptocurrency Market Data</u>
 
-    **Cryptocurrency Market Data**
+    Bitcoin and Ethereum prices are downloaded from the
+    CoinGecko API using Python and stored in DuckDB.
 
-    Bitcoin and Ethereum prices are downloaded from the CoinGecko API using Python and stored in DuckDB.
+    These prices represent a snapshot from the last download,
+    not live market prices.
+    """),
 
-    These prices represent a snapshot from the last download, not live market prices.
-
-    ###**How the Analysis Works**
-
+       "**HOW THE ANALYSIS WORKS**": mo.md("""
     - **Total Trades:** Number of transactions in the selected portfolio.
     - **Trading Volume:** Total value of purchases and sales, excluding fees.
     - **Total Fees:** Sum of trading commissions.
     - **Trading Fees by Asset Type:** Fees grouped into stocks, ETFs, and cryptocurrencies.
     - **AI Insights:** Simple explanations generated from SQL results using OpenRouter.
+    """),
 
-    ###**Data Verification**
+        "**DATA VERIFICATION**": mo.md("""
+    Python independently calculates the number of trades,
+    trading volume, and total fees.
 
-    Python independently calculates the number of trades, trading volume, and total fees.
+    These results are compared with the SQL calculations
+    to check their accuracy.
+    """),
+    "**IMPORTANT LIMITATIONS**": mo.md("""
+        <div style="font-size: 14px; line-height: 1.9; color: #666666;">
 
-    These results are compared with the SQL calculations to check their accuracy.
+            <div style="margin-bottom: 10px;">
+                <span style="color: #E76F51; margin-right: 12px;">●</span>
+                Investment club transactions <u>are simulated</u>.
+            </div>
 
-    ###**Important Limitations**
+            <div style="margin-bottom: 10px;">
+                <span style="color: #E76F51; margin-right: 12px;">●</span>
+                Cryptocurrency prices come from real market data,
+                but <u>are not continuously updated</u>.
+            </div>
 
-    - Investment club transactions are simulated.
-    - Cryptocurrency prices come from real market data, but are not continuously updated.
-    - Trading volume does not represent portfolio value or investment profit.
-    - AI explanations are informational and are not investment recommendations.
+            <div style="margin-bottom: 10px;">
+                <span style="color: #E76F51; margin-right: 12px;">●</span>
+                Trading volume <u>does not represent portfolio value
+                or investment profit</u>.
+            </div>
+
+            <div>
+                <span style="color: #E76F51; margin-right: 12px;">●</span>
+                AI explanations <u>are informational</u>
+                and are not investment recommendations.
+            </div>
+
+        </div>
     """)
+
+    })
+
+    methodology_details
+
     return
 
 
